@@ -5,7 +5,8 @@ The till as a mobile app (Capacitor 8). The till itself is the web till (`web/sr
 The native side adds:
 - **`TillHardware`**, the app's own plugin. It sends raw ESC/POS bytes to receipt printers:
   - network printers on the local network: Android (`android/.../TillHardwarePlugin.java`) and iOS (`ios/App/App/TillHardwarePlugin.swift`);
-  - paired Bluetooth printers: Android only.
+  - paired (classic) Bluetooth printers, over the serial port profile: Android only.
+- **Bluetooth LE printers:** `@capacitor-community/bluetooth-le`, on Android and iOS. The till finds them itself ("Find a nearby printer"), with no pairing; `web/src/pos/bluetooth.ts` finds the printer's write characteristic and sends the receipt in pieces.
 - **The camera barcode scanner:** `@capacitor-mlkit/barcode-scanning`.
 - **Storage:** `@capacitor/preferences` for settings. Secrets (the till's token, the key of its local data) go through `TillHardware`: encrypted with a key in the Android Keystore, or in the iOS Keychain (this device only). The sales and catalog the till keeps offline are in the web view's IndexedDB, encrypted with that key; they survive app updates, not uninstalling.
 - **The app version:** `@capacitor/app`.
@@ -78,11 +79,21 @@ On a Mac with Xcode:
 
 The project uses Swift Package Manager (no CocoaPods).
 
-iOS asks two permissions the first time each is used:
+iOS asks these permissions the first time each is used:
 - **Local network:** to reach receipt printers.
+- **Bluetooth:** to find and print on Bluetooth LE printers.
 - **Camera:** for barcodes and the pairing QR code.
 
-Bluetooth receipt printers are an Android feature: most use classic Bluetooth, which iOS apps cannot reach without the printer maker's MFi licence. On iPhone and iPad, use a network printer.
+Android asks for **Nearby devices** before the first Bluetooth printer (Android 12 and later; older versions ask for location, which they need to look for Bluetooth devices at all; the till never locates anyone).
+
+### Bluetooth printers
+
+| | Android | iPhone, iPad |
+|---|---|---|
+| Classic Bluetooth (most cheap 58 mm printers), paired in the system's Bluetooth settings first | yes | no: iOS apps reach them only with the maker's MFi licence |
+| Bluetooth LE, found from the till | yes | yes |
+
+Many printers do both; when buying for iPhones and iPads, look for "BLE" or "Bluetooth 4.0" (or a network printer). The till keeps a BLE printer connected between receipts and connects again if it was turned off and on.
 
 ## Server address
 

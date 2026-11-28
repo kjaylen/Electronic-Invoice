@@ -3,8 +3,9 @@ import Foundation
 import Network
 
 /// Receipt printers for the till (web/src/pos/platform.ts, TillHardware): raw ESC/POS bytes to network
-/// printers (port 9100) on the local network. Bluetooth receipt printers are an Android feature: most use
-/// classic Bluetooth, which iOS apps cannot reach without the printer maker's MFi licence.
+/// printers (port 9100) on the local network. Bluetooth LE printers go through the BluetoothLe plugin
+/// (web/src/pos/bluetooth.ts); classic Bluetooth printers are not reachable from iOS apps without the
+/// printer maker's MFi licence, so listBluetooth and sendBluetooth say so.
 ///
 /// Also the till's secrets (its token, the key of its local data), in the Keychain, on this device only.
 @objc(TillHardwarePlugin)
@@ -116,7 +117,7 @@ public class TillHardwarePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func listBluetooth(_ call: CAPPluginCall) {
-        call.reject("Bluetooth printers work with the Android app. On iPhone and iPad, use a network printer.")
+        call.reject("Paired (classic) Bluetooth printers work with the Android app. On iPhone and iPad, use a Bluetooth LE or a network printer.")
     }
 
     @objc func sendBluetooth(_ call: CAPPluginCall) {

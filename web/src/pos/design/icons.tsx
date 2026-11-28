@@ -25,6 +25,7 @@ export const PosIcon = {
   printer: () => <Svg><path d="M5.5 7.5V3h9v4.5" /><rect x="2.5" y="7.5" width="15" height="7" rx="1.5" /><path d="M5.5 12.5h9V17h-9z" /></Svg>,
   wifi: () => <Svg><path d="M2.5 7.5a11 11 0 0 1 15 0" /><path d="M5 10.5a7.2 7.2 0 0 1 10 0" /><path d="M7.6 13.4a3.4 3.4 0 0 1 4.8 0" /><circle cx="10" cy="16" r=".8" fill="currentColor" /></Svg>,
   wifiOff: () => <Svg><path d="M2.5 7.5a11 11 0 0 1 4.1-2.6M10 4.2a11 11 0 0 1 7.5 3.3" /><path d="M5 10.5a7.2 7.2 0 0 1 3-1.6M13.3 9.4c.6.3 1.2.7 1.7 1.1" /><path d="M7.6 13.4a3.4 3.4 0 0 1 4.8 0" /><path d="M3 3l14 14" /></Svg>,
+  bluetooth: () => <Svg><path d="m5.5 6.5 8.5 7L10 17V3l4 3.5-8.5 7" /></Svg>,
   switchUser: () => <Svg><circle cx="8" cy="6.5" r="3" /><path d="M2.5 16.5a5.5 5.5 0 0 1 9-4.2" /><path d="M13 13.5h5M16 11.5l2 2-2 2M18 17h-5" /></Svg>,
   lock: () => <Svg><rect x="4" y="9" width="12" height="8.5" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></Svg>,
   search: () => <Svg><circle cx="9" cy="9" r="5.5" /><path d="m13 13 4 4" /></Svg>,

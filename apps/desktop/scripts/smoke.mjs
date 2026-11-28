@@ -49,6 +49,23 @@ try {
   assert.match(refused, /not on the local network/);
   console.log('✓ raw printing to the internet is refused');
 
+  // Bluetooth: paired printers by their serial port (none need be paired here), nothing else written to;
+  // finding a Bluetooth LE printer chosen before gives up cleanly when it is not around.
+  const bt = await page.evaluate(async () => {
+    const d = window.tillDesktop;
+    const ports = await d.printers.listSerial();
+    const refused = await d.printers.sendSerial('C:\\Windows\\win.ini', Uint8Array.from([1])).then(() => 'sent', (e) => e.message);
+    const started = Date.now();
+    const found = await d.bluetooth.find('DC:0D:30:12:34:56');
+    return { ports, refused, found, seconds: (Date.now() - started) / 1000, finder: typeof window.__tillBluetoothFind };
+  });
+  assert.equal(bt.finder, 'function', 'the till page answers the app when it looks for a printer');
+  assert.ok(Array.isArray(bt.ports));
+  assert.match(bt.refused, /Choose the Bluetooth printer again/);
+  assert.equal(bt.found, false);
+  assert.ok(bt.seconds < 20, `gave up in ${bt.seconds}s`);
+  console.log(`✓ Bluetooth: ${bt.ports.length} serial ports; only serial ports are written to; a printer not around is given up on in ${bt.seconds.toFixed(1)}s`);
+
   await page.evaluate(() => Promise.all([window.tillDesktop.store.remove('till.token'), window.tillDesktop.store.remove('till.server')]));
 
   if (process.env.SMOKE_SERVER && process.env.SMOKE_CODE) {
@@ -84,6 +101,27 @@ try {
       assert.match(text, /TEST PAGE/);
       assert.match(text, /Smoke printer/);
       console.log(`✓ a test page printed from the Devices screen (${received.length} bytes)`);
+
+      // Bluetooth: one button, paired printers by port and nearby Bluetooth LE ones in the same editor.
+      await page.getByRole('button', { name: 'Bluetooth', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: 'Add a printer' });
+      await editor.getByText('Paired printer', { exact: true }).waitFor();
+      await editor.getByRole('button', { name: 'Find a nearby printer' }).click();
+      // Whatever this computer has: a list to choose from, or (Bluetooth off, nothing near) a clear message.
+      const outcome = await Promise.race([
+        editor.getByRole('group', { name: 'Nearby Bluetooth devices' }).getByRole('button').first().waitFor({ timeout: 30_000 }).then(() => 'list'),
+        editor.getByRole('alert').waitFor({ timeout: 30_000 }).then(() => 'message'),
+      ]);
+      await page.screenshot({ path: join(tmpdir(), 'till-bluetooth.png') });
+      if (outcome === 'list') {
+        await editor.getByRole('group', { name: 'Nearby Bluetooth devices' }).getByRole('button', { name: 'Cancel' }).click();
+        console.log('✓ Bluetooth: nearby devices listed in the till to choose from');
+      } else {
+        const message = await editor.getByRole('alert').textContent();
+        assert.match(message, /No Bluetooth printer found|Turn Bluetooth on/);
+        console.log(`✓ Bluetooth: no device around, and the till says so: "${message}"`);
+      }
+      console.log(`  screenshot: ${join(tmpdir(), 'till-bluetooth.png')}`);
       await page.screenshot({ path: join(tmpdir(), 'till-desktop.png') });
       console.log(`  screenshot: ${join(tmpdir(), 'till-desktop.png')}`);
     }

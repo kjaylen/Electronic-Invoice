@@ -70,5 +70,7 @@
 	<string>The till scans barcodes and the pairing QR code with the camera.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The till prints receipts on printers on your shop's network.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>The till prints receipts on Bluetooth printers.</string>
 </dict>
 </plist>

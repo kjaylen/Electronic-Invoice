@@ -2,7 +2,7 @@
   "name": "floreo-till-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "The till for iPhone, iPad and Android: sell, print receipts on network and Bluetooth printers, scan barcodes with the camera.",
+  "description": "The till for iPhone, iPad and Android: sell, print receipts on network and Bluetooth printers (classic and LE), scan barcodes with the camera.",
   "scripts": {
     "web": "node scripts/copy-web.mjs",
     "sync": "npm run web && cap sync",
@@ -12,6 +12,7 @@
     "release:android": "npm run sync && node scripts/release-android.mjs"
   },
   "dependencies": {
+    "@capacitor-community/bluetooth-le": "8.3.0",
     "@capacitor-mlkit/barcode-scanning": "8.2.2",
     "@capacitor/android": "8.6.2",
     "@capacitor/app": "8.1.2",

@@ -38,7 +38,7 @@ interface Till {
 interface Pairing { code: string; expiresAt: string }
 
 const PLATFORM: Record<string, string> = { ios: 'iPhone / iPad', android: 'Android', desktop: 'Desktop app', web: 'Browser' };
-const CONNECTION: Record<string, string> = { network: 'network', bluetooth: 'Bluetooth', system: 'USB / installed', browser: 'browser' };
+const CONNECTION: Record<string, string> = { network: 'network', bluetooth: 'Bluetooth', ble: 'Bluetooth LE', system: 'USB / installed', browser: 'browser' };
 
 function ago(t: (s: string, v?: Record<string, string | number>) => string, iso: string | null): string {
   if (!iso) return t('never');

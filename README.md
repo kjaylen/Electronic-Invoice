@@ -552,7 +552,8 @@ All three are the same web code (`web/src/pos`). It reuses the counter and the s
 - **Devices** (managers, on the till):
   - Receipt printers:
     - network (port 9100, local addresses only): desktop, Android, iOS;
-    - Bluetooth (paired, serial profile): Android;
+    - Bluetooth, paired in the system's settings (classic, serial profile): Android, and desktop through the serial port the computer makes for it (COM5, /dev/cu.*);
+    - Bluetooth LE, found from the till: desktop, Android, iOS, and the web till in Chrome and Edge;
     - installed (USB) printers, printed without a dialog: desktop;
     - the browser's print dialog: the web till.
   - Cash drawer: open and test.

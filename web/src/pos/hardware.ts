@@ -15,8 +15,13 @@ export interface PrinterConfig extends PrintOptions {
   /** Network printers: address and port (9100 for almost every receipt printer). */
   host?: string;
   port?: number;
-  /** Bluetooth printers (Android): the paired printer's address. */
+  /**
+   * Bluetooth printers. Classic ('bluetooth'): the paired printer's address (Android) or its serial
+   * port (computers: COM5, /dev/cu.Printer). Bluetooth LE ('ble'): the id the till found it by.
+   */
   address?: string;
+  /** Bluetooth printers: the name the printer goes by. */
+  deviceName?: string;
   /** Installed printers (desktop): the name the computer gives it. */
   systemName?: string;
   /** A cash drawer is plugged into this printer. */
@@ -85,6 +90,7 @@ export function printerWhere(printer: PrinterConfig): string {
   switch (printer.connection) {
     case 'network': return `${printer.host ?? '?'}:${printer.port ?? 9100}`;
     case 'bluetooth': return printer.address ?? '';
+    case 'ble': return printer.deviceName ?? '';
     case 'system': return printer.systemName ?? '';
     case 'browser': return '';
   }
@@ -135,6 +141,10 @@ export async function printTicket(p: Platform, printer: PrinterConfig, ticket: T
       if (!printer.address) throw new HardwareError(`Choose the Bluetooth printer for ${printer.name}`);
       if (!p.sendRaw) throw new HardwareError('This device cannot reach Bluetooth printers');
       return p.sendRaw({ connection: 'bluetooth', address: printer.address }, toEscPos(ticket, { ...printer, openDrawer }));
+    case 'ble':
+      if (!printer.address) throw new HardwareError(`Choose the Bluetooth printer for ${printer.name}`);
+      if (!p.sendRaw || !p.ble) throw new HardwareError('This device cannot reach Bluetooth LE printers');
+      return p.sendRaw({ connection: 'ble', id: printer.address }, toEscPos(ticket, { ...printer, openDrawer }));
     case 'system':
       if (!p.printHtml) throw new HardwareError('Installed printers work with the desktop app');
       return p.printHtml(toHtml(ticket, printer, options.title), { ...(printer.systemName && { printer: printer.systemName }), widthMm: printer.paperWidth });
@@ -148,6 +158,7 @@ export async function openDrawer(p: Platform, printer: PrinterConfig): Promise<v
   if (!printer.drawer) throw new HardwareError(`No cash drawer is set on ${printer.name}`);
   if (printer.connection === 'network' && printer.host && p.sendRaw) return p.sendRaw({ connection: 'network', host: printer.host, port: printer.port ?? 9100 }, drawerKick());
   if (printer.connection === 'bluetooth' && printer.address && p.sendRaw) return p.sendRaw({ connection: 'bluetooth', address: printer.address }, drawerKick());
+  if (printer.connection === 'ble' && printer.address && p.sendRaw) return p.sendRaw({ connection: 'ble', id: printer.address }, drawerKick());
   throw new HardwareError('This printer opens the drawer from its own driver settings (set "open drawer after printing" there)');
 }
 

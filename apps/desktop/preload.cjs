@@ -14,6 +14,18 @@ contextBridge.exposeInMainWorld('tillDesktop', {
     list: () => ipcRenderer.invoke('printers:list'),
     printHtml: (html, options) => ipcRenderer.invoke('printers:printHtml', html, options),
     sendNetwork: (host, port, data) => ipcRenderer.invoke('printers:sendNetwork', host, port, data),
+    listSerial: () => ipcRenderer.invoke('printers:listSerial'),
+    sendSerial: (port, data) => ipcRenderer.invoke('printers:sendSerial', port, data),
+  },
+  bluetooth: {
+    onDevices: (fn) => {
+      const listener = (_event, devices) => fn(devices);
+      ipcRenderer.on('bluetooth:devices', listener);
+      return () => ipcRenderer.removeListener('bluetooth:devices', listener);
+    },
+    pick: (id) => ipcRenderer.invoke('bluetooth:pick', id),
+    chosen: () => ipcRenderer.invoke('bluetooth:chosen'),
+    find: (address) => ipcRenderer.invoke('bluetooth:find', address),
   },
   updates: {
     check: (server) => ipcRenderer.invoke('updates:check', server),

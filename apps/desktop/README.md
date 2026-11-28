@@ -4,6 +4,9 @@ The till as a desktop app (Electron). The till itself is the web till (`web/src/
 
 - **Network receipt printers:** ESC/POS straight to the printer's IP address (port 9100), only on the local network. It can also kick the cash drawer plugged into the printer.
 - **Installed (USB) printers:** prints without a dialog, sized to the roll (58 or 80 mm).
+- **Bluetooth printers**, two ways (Devices → Bluetooth):
+  - *Paired* (classic Bluetooth): pair the printer in the computer's Bluetooth settings; the system gives it a serial port (Windows: "Standard Serial over Bluetooth link (COM5)"; macOS: `/dev/cu.<name>`; Linux: `/dev/rfcomm0` after `rfcomm bind`), and the till writes the receipt there (`serial.cjs`). Printers on a USB serial cable show up the same way.
+  - *Bluetooth LE*, found from the till with no pairing: Web Bluetooth, with the device list shown in the till itself. The app remembers the printer's address and finds it again after a restart without asking anyone (`bluetooth` in `main.cjs`, `web/src/pos/bluetooth.ts`). Not on Linux, where Chromium has no Web Bluetooth without flags.
 - **Customer display:** a full-screen window on a second monitor, showing the items, the total and the change.
 - **Storage:** the till's token, encrypted with the operating system's keychain (`safeStorage`).
 

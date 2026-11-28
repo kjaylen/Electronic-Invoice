@@ -6,6 +6,8 @@
  *   - printing ESC/POS straight to network receipt printers (and kicking the
  *     cash drawer plugged into them);
  *   - printing to installed (USB) printers without a dialog;
+ *   - Bluetooth printers: paired ones through their serial port (serial.cjs), Bluetooth LE ones
+ *     through Web Bluetooth, whose device chooser the till answers itself (bluetooth below);
  *   - a customer display on a second screen;
  *   - storage for the till's token, encrypted with the OS keychain;
  *   - updates from the server it is paired with (updates.cjs).
@@ -16,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { sendToPrinter } = require('./network.cjs');
+const { listSerialPrinters, sendToSerial } = require('./serial.cjs');
 const updates = require('./updates.cjs');
 
 const WEB = path.join(__dirname, 'web');
@@ -103,6 +106,7 @@ function createTill() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: [`--till-version=${app.getVersion()}`] },
   });
   lockDown(till);
+  bluetooth.attach(till.webContents);
   till.webContents.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') till.setFullScreen(!till.isFullScreen());
   });
@@ -173,6 +177,59 @@ async function printHtml(html, options) {
   }
 }
 
+// ---------- Bluetooth LE ----------
+
+/**
+ * Web Bluetooth asks the app which device a page may use (Chrome would show its own list). The
+ * device ids here are the devices' addresses, which last across restarts, unlike the ids the page
+ * sees; so the till keeps the address of the printer chosen, and after a restart asks for it again
+ * (find), which this side answers by itself as soon as the printer shows up.
+ */
+const bluetooth = {
+  /** The chooser's answer, while the page waits for one. */
+  pending: null,
+  /** Finding a printer chosen before: its address, and the give-up timer. */
+  wanted: null,
+  chosen: null,
+  sender: null,
+  attach(contents) {
+    this.sender = contents;
+    contents.on('select-bluetooth-device', (event, devices, callback) => {
+      event.preventDefault();
+      this.pending = callback;
+      if (this.wanted) {
+        if (devices.some((d) => d.deviceId === this.wanted.address)) this.answer(this.wanted.address);
+        return;
+      }
+      contents.send('bluetooth:devices', devices.map((d) => ({ id: d.deviceId, name: d.deviceName || '' })));
+    });
+    // Printers that ask the computer to confirm pairing: yes (a PIN, the till cannot know).
+    contents.session.setBluetoothPairingHandler?.((details, callback) => callback({ confirmed: details.pairingKind === 'confirm' }));
+  },
+  answer(id) {
+    const callback = this.pending;
+    this.pending = null;
+    if (id) this.chosen = id;
+    if (this.wanted) {
+      clearTimeout(this.wanted.timer);
+      this.wanted = null;
+    }
+    callback?.(id || '');
+  },
+  /** Bring back a printer chosen before: the page asks for a device (as if clicked), this side picks it. */
+  async find(address) {
+    if (!this.sender || this.wanted || !/^[\w:.-]{1,64}$/.test(address)) return false;
+    this.wanted = { address, timer: setTimeout(() => this.answer(''), 12_000) };
+    try {
+      return await this.sender.executeJavaScript(`window.__tillBluetoothFind?.(${JSON.stringify(address)}) ?? false`, true);
+    } catch {
+      return false;
+    } finally {
+      if (this.wanted?.address === address) this.answer('');
+    }
+  },
+};
+
 // ---------- the bridge ----------
 
 const fromTill = (event) => event.senderFrame?.url?.startsWith(`${ORIGIN}/`);
@@ -203,6 +260,11 @@ handle('printers:list', async () => {
 });
 handle('printers:printHtml', (html, options) => printHtml(String(html), options ?? {}));
 handle('printers:sendNetwork', (host, port, data) => sendToPrinter(String(host), Number(port), data instanceof Uint8Array ? data : new Uint8Array(data)));
+handle('printers:listSerial', () => listSerialPrinters());
+handle('printers:sendSerial', (port, data) => sendToSerial(String(port), data instanceof Uint8Array ? data : new Uint8Array(data)));
+handle('bluetooth:pick', (id) => bluetooth.answer(typeof id === 'string' ? id : ''));
+handle('bluetooth:chosen', () => bluetooth.chosen);
+handle('bluetooth:find', (address) => bluetooth.find(String(address)));
 handle('display:open', () => openDisplay());
 // Updates from the server the till is paired with (updates.cjs).
 handle('updates:check', (server) => updates.check(server));

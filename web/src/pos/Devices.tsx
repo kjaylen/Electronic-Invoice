@@ -8,6 +8,7 @@ import { useT } from '../i18n';
 import { useToast } from '../toast';
 import { Field, Modal, Select } from '../ui';
 import { type HardwareConfig, newPrinter, openDrawer, type PrinterConfig, printerWhere, printTicket, useKeyboardScanner } from './hardware';
+import type { BleDevice } from './bluetooth';
 import type { BluetoothPrinter, PrinterConnection, SystemPrinter } from './platform';
 import { testTicket } from './ticket';
 import { Button, Chip, Toggle } from './design/components';
@@ -18,9 +19,13 @@ import { useTill } from './TillApp';
 const CONNECTION_NAMES: Record<PrinterConnection, string> = {
   network: 'Network (Wi-Fi or Ethernet)',
   bluetooth: 'Bluetooth',
+  ble: 'Bluetooth LE',
   system: 'Installed on this computer (USB)',
   browser: 'The browser’s print dialog',
 };
+
+/** One "Bluetooth" button for both kinds where the device has both: the editor offers paired and nearby printers. */
+const addButtons = (connections: PrinterConnection[]) => connections.filter((c) => !(c === 'ble' && connections.includes('bluetooth')));
 
 export function HardwareSettings({ onError }: { onError: (e: unknown) => void }) {
   const t = useT();
@@ -51,9 +56,9 @@ export function HardwareSettings({ onError }: { onError: (e: unknown) => void })
 
       <section className="card stack">
         <div className="row"><h2>{t('Receipt printers')}</h2><span className="spacer" />
-          {connections.map((c) => <Button key={c} icon="plus" onClick={() => setEditing({ ...newPrinter(c), name: c === 'browser' ? t('This browser') : '' })}>{t(CONNECTION_NAMES[c])}</Button>)}
+          {addButtons(connections).map((c) => <Button key={c} icon={c === 'bluetooth' || c === 'ble' ? 'bluetooth' : 'plus'} onClick={() => setEditing({ ...newPrinter(c), name: c === 'browser' ? t('This browser') : '' })}>{t(c === 'ble' ? 'Bluetooth' : CONNECTION_NAMES[c])}</Button>)}
         </div>
-        {hw.printers.length === 0 && <p className="muted">{t('No printer yet. Most receipt printers connect over the network (port 9100), by Bluetooth (Android) or by USB (computers).')}</p>}
+        {hw.printers.length === 0 && <p className="muted">{t('No printer yet. Most receipt printers connect over the network (port 9100), by Bluetooth or by USB (computers).')}</p>}
         <ul className="device-list">
           {hw.printers.map((p) => (
             <li key={p.id}>
@@ -173,15 +178,22 @@ function PrinterEditor({ printer, onClose, onSave }: { printer: PrinterConfig; o
   const [bluetooth, setBluetooth] = useState<BluetoothPrinter[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<PrinterConfig>) => setP((x) => ({ ...x, ...patch }));
+  const isBluetooth = p.connection === 'bluetooth' || p.connection === 'ble';
   useEffect(() => {
     if (p.connection === 'system' && till.platform.listSystemPrinters) void till.platform.listSystemPrinters().then(setSystem).catch((e) => setError(String(e)));
-    if (p.connection === 'bluetooth' && till.platform.listBluetoothPrinters) void till.platform.listBluetoothPrinters().then(setBluetooth).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [p.connection, till.platform]);
+  useEffect(() => {
+    if (isBluetooth && till.platform.listBluetoothPrinters) void till.platform.listBluetoothPrinters().then(setBluetooth).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [isBluetooth, till.platform]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (isBluetooth && !p.address) {
+      setError(t('Choose the Bluetooth printer'));
+      return;
+    }
     onSave({ ...p, name: p.name.trim() || t('Receipt printer') });
   };
-  const raw = p.connection === 'network' || p.connection === 'bluetooth';
+  const raw = p.connection === 'network' || isBluetooth;
   return (
     <Modal title={printer.name ? t('Edit {name}', { name: printer.name }) : t('Add a printer')} onClose={onClose} wide>
       <form className="stack" onSubmit={submit}>
@@ -193,14 +205,7 @@ function PrinterEditor({ printer, onClose, onSave }: { printer: PrinterConfig; o
             <Field label={t('Port')}><input inputMode="numeric" value={String(p.port ?? 9100)} onChange={(e) => set({ port: Number(e.target.value.replace(/\D/g, '')) || 9100 })} /></Field>
           </div>
         )}
-        {p.connection === 'bluetooth' && (
-          <Field label={t('Bluetooth printer')} hint={t('Pair the printer in the device’s Bluetooth settings first (the PIN is often 0000 or 1234).')}>
-            <Select value={p.address ?? ''} onChange={(e) => set({ address: e.target.value, name: p.name || bluetooth?.find((b) => b.address === e.target.value)?.name || '' })} required>
-              <option value="">{bluetooth ? t('Choose…') : t('Looking for paired printers…')}</option>
-              {bluetooth?.map((b) => <option key={b.address} value={b.address}>{b.name} ({b.address})</option>)}
-            </Select>
-          </Field>
-        )}
+        {isBluetooth && <BluetoothChoice p={p} set={set} paired={bluetooth} onError={setError} />}
         {p.connection === 'system' && (
           <Field label={t('Printer')} hint={t('Install the printer’s driver on this computer first. Set its paper size to the roll width.')}>
             <Select value={p.systemName ?? ''} onChange={(e) => set({ systemName: e.target.value, name: p.name || e.target.value })}>
@@ -241,5 +246,74 @@ function PrinterEditor({ printer, onClose, onSave }: { printer: PrinterConfig; o
         <div className="row"><button type="button" className="secondary" onClick={onClose}>{t('Cancel')}</button><span className="spacer" /><button>{t('Save')}</button></div>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * Which Bluetooth printer: one paired in the system's settings (classic Bluetooth: the Android app,
+ * and computers through the port they make for it), or one nearby found from here (Bluetooth LE: every
+ * till, the only kind iPhones and iPads reach).
+ */
+function BluetoothChoice({ p, set, paired, onError }: { p: PrinterConfig; set: (patch: Partial<PrinterConfig>) => void; paired: BluetoothPrinter[] | null; onError: (message: string | null) => void }) {
+  const t = useT();
+  const till = useTill();
+  const ble = till.platform.ble;
+  const classic = Boolean(till.platform.listBluetoothPrinters);
+  const computer = till.platform.kind === 'desktop';
+  // While looking: what the desktop app has found so far (browsers and the apps show their own list).
+  const [found, setFound] = useState<BleDevice[] | null>(null);
+  const find = async () => {
+    if (!ble) return;
+    onError(null);
+    setFound([]);
+    let heard = false;
+    const off = ble.chooser?.onDevices((list) => {
+      heard = true;
+      setFound(list);
+    });
+    try {
+      const d = await ble.choose();
+      if (d) set({ connection: 'ble', address: d.id, deviceName: d.name, name: p.name || d.name });
+      // The desktop app ends the search by itself when Bluetooth is off or nothing answered.
+      else if (ble.chooser && !heard) onError(t('No Bluetooth printer found. Is Bluetooth on on this computer, and the printer on and close by?'));
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      off?.();
+      setFound(null);
+    }
+  };
+  return (
+    <div className="stack bt-choice">
+      {classic && (
+        <Field label={t('Paired printer')} hint={computer
+          ? t('Pair the printer in the computer’s Bluetooth settings first (the PIN is often 0000 or 1234); it shows here by the port the computer gives it.')
+          : t('Pair the printer in the device’s Bluetooth settings first (the PIN is often 0000 or 1234).')}>
+          <Select value={p.connection === 'bluetooth' ? p.address ?? '' : ''} onChange={(e) => {
+            const b = paired?.find((x) => x.address === e.target.value);
+            set({ connection: 'bluetooth', address: e.target.value, deviceName: b?.name, name: p.name || b?.name || '' });
+          }}>
+            <option value="">{paired ? (paired.length ? t('Choose…') : t('No paired printer')) : t('Looking for paired printers…')}</option>
+            {paired?.map((b) => <option key={b.address} value={b.address}>{b.name} ({b.address}){b.bluetooth === false ? ` · ${t('cable')}` : ''}</option>)}
+          </Select>
+        </Field>
+      )}
+      {ble && (
+        <div className="stack">
+          <div className="row">
+            <Button icon="bluetooth" onClick={() => void find()} disabled={found !== null}>{found !== null ? t('Looking…') : t('Find a nearby printer')}</Button>
+            <span className="small muted">{classic ? t('For Bluetooth LE printers: no pairing needed, just turn it on close by.') : t('Turn the printer on close by: no pairing needed. It must be a Bluetooth LE printer.')}</span>
+          </div>
+          {found !== null && ble.chooser && (
+            <div className="bt-found" role="group" aria-label={t('Nearby Bluetooth devices')}>
+              {found.length === 0 && <span className="small muted">{t('Looking for nearby printers…')}</span>}
+              {found.map((d) => <button key={d.id} type="button" className="secondary" onClick={() => void ble.chooser!.pick(d.id)}>{d.name || t('Unnamed device')}</button>)}
+              <button type="button" className="link" onClick={() => void ble.chooser!.pick('')}>{t('Cancel')}</button>
+            </div>
+          )}
+        </div>
+      )}
+      {p.connection === 'ble' && p.address && <p className="small" role="status">{t('Chosen')}: <strong>{p.deviceName || t('Bluetooth printer')}</strong> ({t('Bluetooth LE')})</p>}
+    </div>
   );
 }

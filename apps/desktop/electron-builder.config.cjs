@@ -21,7 +21,7 @@ const publisherName = process.env.WIN_PUBLISHER_NAME?.trim();
 module.exports = {
   appId: 'bz.floreo.till',
   productName: 'Floreo Till',
-  files: ['main.cjs', 'preload.cjs', 'display-preload.cjs', 'network.cjs', 'updates.cjs', 'web/**/*', '!web/**/*.map'],
+  files: ['main.cjs', 'preload.cjs', 'display-preload.cjs', 'network.cjs', 'serial.cjs', 'updates.cjs', 'web/**/*', '!web/**/*.map'],
   directories: { output: 'release' },
   // Writes the update files (latest.yml and the others) beside the installers. The address is only a
   // default: an installed till asks the server it is paired with (updates.cjs).
@@ -48,6 +48,8 @@ module.exports = {
     artifactName: 'Floreo-Till-${version}.${ext}',
     hardenedRuntime: true,
     notarize: Boolean(process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID && process.env.APPLE_API_ISSUER),
+    // macOS asks before an app uses Bluetooth, and says why.
+    extendInfo: { NSBluetoothAlwaysUsageDescription: 'The till prints receipts on Bluetooth printers.' },
   },
   linux: {
     target: ['AppImage', 'deb'],

@@ -3,6 +3,22 @@
   "appName": "Floreo Till",
   "webDir": "www",
   "android": { "allowMixedContent": false },
-  "ios": { "contentInset": "never", "scheme": "Floreo Till" },
-  "plugins": { "SplashScreen": { "launchAutoHide": true } }
+  "ios": {
+    "contentInset": "never",
+    "scheme": "Floreo Till"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true
+    },
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Looking for Bluetooth printers…",
+        "cancel": "Cancel",
+        "availableDevices": "Bluetooth printers nearby",
+        "noDeviceFound": "No printer found. Is it on?"
+      },
+      "displayMode": "list"
+    }
+  }
 }
